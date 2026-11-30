@@ -1,0 +1,17 @@
+{
+ "depende": [
+  "video-direcao-de-arte",
+  "video-transcricao"
+ ],
+ "programas": [
+  "ffmpeg",
+  "node"
+ ],
+ "python": {},
+ "whisper": false,
+ "node": {
+  "dir": "cenas",
+  "chromium": false
+ },
+ "chaves": []
+}

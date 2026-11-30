@@ -1,0 +1,124 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<!-- Pedido: demo 9:16 do estilo "mosaico-de-fotos" (ref. Klickpin: árvore cujos blocos trocam de estação a 10 qps).
+     Tema: ipê-amarelo — a árvore que floresce na seca. Folhas (chuva) → galhos nus (seca) → flores amarelas. -->
+<script>VIDEO={w:1080,h:1920,fps:30,dur:7,bpm:120,music:{style:'launch',key:'E',gain:-2}}</script>
+<script>LIBS=['mosaico.js']</script>
+<script src="../../lib/boot.js"></script>
+<style>
+#stage{background:#000;overflow:hidden}
+.nome{display:flex;align-items:center;height:100%;padding-left:34px;font:italic 400 170px/1 'Instrument Serif';letter-spacing:-.01em;white-space:nowrap}
+.sub{display:flex;align-items:center;height:100%;padding-left:26px;font:600 34px/1 'JetBrains Mono';letter-spacing:.12em;text-transform:uppercase;white-space:nowrap}
+.rot{display:flex;align-items:center;height:100%;padding-left:24px;font:500 32px/1 'JetBrains Mono';letter-spacing:.14em;white-space:nowrap}
+.rot b{color:#f6c915;font-weight:600;margin-right:.55em}
+.cred{position:absolute;left:0;right:0;bottom:18px;text-align:center;font:400 16px/1.35 'JetBrains Mono';color:rgba(255,255,255,.62);letter-spacing:.02em}
+</style></head><body>
+<div id="stage"></div>
+<script>
+const T = { seca: 1.42, flor: 2.47, chaoFlor: 3.2, escuro: 4.0, titulo: 4.05, volta: 4.64, rapido: 5.97, climax: 6.53, fim: 7.0 };
+
+// versões da MESMA árvore (alinhadas no quadro por tools/versoes.py) + céus e chãos reais
+const LOOKS = {
+  // bases (o quadro inteiro)
+  verde:   { ceu: 'chuva_azul', arvore: 'recolor', chao: 'capim' },
+  seco:    { ceu: 'ceu_claro', arvore: 'galhos', chao: 'capim_seco' },
+  flor:    { ceu: 'ceu_azul', arvore: 'original', chao: 'capim_seco' },
+  flor2:   { ceu: 'ceu_azul', arvore: 'original', chao: 'chao_flores' },
+  florEsc: { ceu: 'ceu_escuro', arvore: 'original', chao: 'chao_flores' },
+  // blocos (campos ausentes herdam da base)
+  b_verde: { ceu: 'chuva_azul', arvore: 'recolor', chao: 'capim' },
+  b_seco:  { ceu: 'ceu_claro', arvore: 'galhos', chao: 'capim_seco' },
+  b_flor:  { ceu: 'ceu_azul', arvore: 'original', chao: 'chao_flores' },
+  b_escuro:{ ceu: 'ceu_escuro', arvore: 'original' },
+  b_chuva: { ceu: 'chuva_escuro', arvore: 'recolor' },
+  b_claro: { ceu: 'ceu_claro', arvore: 'galhos', arvoreA: .4 },          // céu estourado, galhos apagados
+  tinta:   { fx: 'tinta' },                                              // negativo de tinta
+  smear:   { fx: 'smear' },                                              // negativo esticado (datamosh)
+  barras:  { fx: 'barras' },                                             // código de barras
+  iri_sil: { fx: (b, i) => (i % 2 ? 'iriS' : 'iriS2') },                 // iridescente com a forma da copa
+  iri_ret: { fx: b => (b.sem % 2 ? 'iri' : 'iri2') },                    // iridescente retangular
+};
+
+// onde caem os blocos: quase tudo sobre a copa, um pouco no tronco, raro no céu aberto
+const COPA = { x0: 40, y0: 260, x1: 1040, y1: 1300, p: 9 }, TRONCO = { x0: 380, y0: 1250, x1: 700, y1: 1540, p: 1.4 }, TUDO = { x0: 0, y0: 120, x1: 1080, y1: 1500, p: 1 };
+const AREAS = [COPA, TRONCO, TUDO];
+const FASES = [
+  { de: 0, ate: T.seca, n: [5, 9], areas: AREAS, pesos: { b_seco: 3.2, b_flor: 1.4, iri_ret: 1.1, barras: 1.4, b_claro: .7, tinta: .6, b_chuva: 1 } },
+  { de: T.seca, ate: T.flor, n: [6, 11], areas: AREAS, pesos: { b_verde: 2.2, barras: 2, tinta: 1.6, iri_sil: 1, b_flor: 1.8, b_escuro: 1, smear: .6 } },
+  { de: T.flor, ate: T.escuro, n: [5, 10], areas: AREAS, pesos: { b_seco: 2.4, b_verde: 1.8, iri_ret: 1, iri_sil: 1, barras: 1.4, tinta: 1.4, b_claro: .6, b_escuro: .8 } },
+  { de: T.escuro, ate: T.volta, n: [3, 6], areas: AREAS, pesos: { tinta: 2, smear: 1, barras: 1, b_seco: 1, b_flor: 1 },
+    fixos: (i, t, r) => [{ gx: 2 + Math.floor(r() * 2), gy: 4 + Math.floor(r() * 2), w: 6, h: 4, look: r() < .7 ? 'tinta' : 'smear' }] },
+  { de: T.volta, ate: T.rapido, n: [7, 12], areas: AREAS, pesos: { b_seco: 2, b_verde: 1.8, iri_ret: 1, iri_sil: 1, barras: 1.4, tinta: 1.6, b_claro: .5, b_escuro: 1, smear: .6 } },
+  { de: T.rapido, ate: T.climax, n: [10, 15], areas: AREAS, vida: [1, 1, 2], pesos: { tinta: 3, barras: 2, smear: 1.5, iri_sil: 1.5, b_seco: 1, b_verde: 1, b_flor: 1 } },
+  { de: T.climax, ate: 99, n: [2, 4], areas: [COPA], vida: [1], w: [1, 2], h: [1, 2], pesos: { b_flor: 2, iri_ret: 1, b_escuro: 1 }, limpa: true,
+    fixos: (i, t, r) => [{ gx: 0, gy: 2, w: 12, h: 13, look: 'tinta' }].concat(r() < .6 ? [{ gx: 1 + Math.floor(r() * 4), gy: 7 + Math.floor(r() * 3), w: 7, h: 2, look: 'smear' }] : []) },
+];
+
+const ts = MO.passos(VIDEO.dur, { seed: 11 });
+// blocos grandes, como na referência (faixas largas de até 8 células; altura até 5)
+FASES.forEach(f => { f.w = f.w || [1, 2, 2, 3, 3, 4, 4, 5, 6, 8]; f.h = f.h || [1, 1, 2, 2, 3, 3, 4, 5]; });
+const B = MO.gerar(ts, FASES, { grade: 90, seed: 5 });
+const iT = t => MO.passoEm(ts, t);
+// base: troca nas fases; no trecho rápido alterna a cada 2 passos (como os planos de 0,2–0,4 s da referência)
+const base = (t, i) => {
+  if (t < T.seca) return 'verde';
+  if (t < T.flor) return 'seco';
+  if (t < T.chaoFlor) return 'flor';
+  if (t < T.escuro) return 'flor2';
+  if (t < T.volta) return 'florEsc';
+  if (t < T.rapido) return 'flor2';
+  if (t < T.climax) return ['flor2', 'seco', 'verde', 'florEsc'][Math.floor((i - iT(T.rapido)) / 2) % 4];
+  return 'flor2';
+};
+
+window.SETUP = async () => {
+  const n = ['original', 'galhos', 'recolor', 'tinta', 'smear', 'barras', 'silhueta', 'capim', 'capim_seco', 'chao_flores'];
+  const j = ['ceu_azul', 'ceu_claro', 'ceu_escuro', 'chuva_azul', 'chuva_escuro', 'iri', 'iri2'];
+  await MO.carregar(Object.fromEntries([...n.map(k => [k, `img/${k}.png`]), ...j.map(k => [k, `img/${k}.jpg`])]));
+  MO.cv.iriS = MO.mascarar(MO.img.iri, MO.img.silhueta);
+  MO.cv.iriS2 = MO.mascarar(MO.img.iri2, MO.img.silhueta);
+
+  MO.opts.chaoY = 1470;
+  const P = MO.palco(K.$('#stage'), { faixa: 78, grao: .12, vinheta: .3 });
+  MO.rodar(P, ts, B, { looks: LOOKS, base, camera: t => 1 + .035 * t / VIDEO.dur });
+
+  // ── texto em ladrilhos da grade ──
+  const rot = MO.ladrilho(P.fx, { gx: 1, gy: 1, cols: 4, rows: 1, html: '<div class="rot"><b>01</b>CHUVA</div>' });
+  const nome = MO.ladrilho(P.fx, { gx: 1, gy: 17, cols: 10, rows: 2, html: '<div class="nome">ipê-amarelo</div>' });
+  const sub = MO.ladrilho(P.fx, { gx: 1, gy: 19, cols: 6, rows: 1, fundo: '#f6c915', cor: '#0b0b0d', html: '<div class="sub">floresce na seca</div>' });
+  // o nome cabe em 10 células: mede e ajusta
+  const nm = nome.cells[0].txt.firstChild; nm.style.fontSize = '170px';
+  const larg = (() => { const s = document.createElement('span'); s.style.font = getComputedStyle(nm).font; s.textContent = 'ipê-amarelo'; s.style.position = 'absolute'; s.style.visibility = 'hidden'; document.body.appendChild(s); const w = s.offsetWidth; s.remove(); return w; })();
+  if (larg > 820) nome.cells.forEach(c => (c.txt.firstChild.style.fontSize = Math.floor(170 * 820 / larg) + 'px'));
+  MO.agendar(rot, { i0: iT(.2), n: 3, glitch: .6, seed: 4 });
+  MO.agendar(nome, { i0: iT(T.titulo), n: 6, glitch: .55, seed: 7 });
+  MO.agendar(sub, { i0: iT(T.titulo + .45), n: 4, glitch: .5, seed: 8 });
+  const ROT = [[0, '01', 'CHUVA'], [T.seca, '02', 'SECA'], [T.flor, '03', 'FLOR']];
+  let rotAtual = '';
+  onTick(t => {
+    const i = iT(t);
+    const r = ROT.filter(x => t >= x[0]).pop(), h = `<div class="rot"><b>${r[1]}</b>${r[2]}</div>`;
+    if (h !== rotAtual) { rot.html(h); rotAtual = h; }
+    // na troca do rótulo, 2 passos de glitch em células sorteadas
+    const troca = ROT.slice(1).some(x => i >= iT(x[0]) && i < iT(x[0]) + 2);
+    MO.mostrarLad(rot, i, (c, i) => troca && (c.c + i) % 2 === 0); MO.mostrarLad(nome, i); MO.mostrarLad(sub, i);
+  });
+
+  // créditos (CC BY / BY-SA) na faixa preta de baixo
+  K.html(K.$('#stage'), `<div class="cred">fotos Wikimedia Commons: Mateusbotanica2020 · W.carter · D. Rabich · Kambai Akau (CC BY-SA 4.0)<br>Nicholas from Pennsylvania (CC BY 2.0) · Forest &amp; Kim Starr (CC BY 3.0)</div>`);
+
+  // ── som ──
+  cue('m:intro', 0); cue('m:build', T.seca); cue('m:drop', T.flor); cue('m:main', T.escuro); cue('m:outro', T.climax); cue('m:stop', 6.8);
+  MO.somPassos(ts, 0, VIDEO.dur - .1, { prob: .5, gain: -2 });
+  cue('glitch', T.seca, { d: .22 }); cue('cut', T.seca, { gain: -4 }); cue('shutter', T.seca + .03, { gain: -6 });
+  cue('glitch', T.flor, { d: .3 }); cue('hit_soft', T.flor); cue('sparkle', T.flor + .05, { gain: -2 }); cue('shutter', T.flor + .03, { gain: -6 });
+  cue('sub_drop', T.escuro, { gain: -3 }); cue('glitch', T.escuro, { d: .25, gain: -2 });
+  for (let k = 0; k < 6; k++) cue('type', ts[iT(T.titulo) + k], { gain: 2 });
+  cue('ui_blip', ts[iT(T.titulo + .45)], { gain: -2 });
+  cue('glitch', T.volta, { d: .18, gain: -4 });
+  for (let k = iT(T.rapido); k < iT(T.climax); k += 2) cue('glitch', ts[k], { d: .1, gain: -7, pan: (k % 4 ? .4 : -.4) });
+  cue('riser', T.rapido - .3, { d: .85, gain: -6 });
+  cue('boom', T.climax, { gain: -2 }); cue('glitch', T.climax, { d: .4 });
+  // zap curtinho quando um bloco iridescente aparece (no máximo 1 a cada .3 s)
+  let ult = -1; B.forEach((lista, i) => { if (ts[i] > VIDEO.dur - .2) return; if (lista.some(b => b.look.startsWith('iri') && !(B[i - 1] || []).some(c => c.sem === b.sem)) && ts[i] - ult > .3) { cue('zap', ts[i], { gain: -9 }); ult = ts[i]; } });
+};
+</script></body></html>

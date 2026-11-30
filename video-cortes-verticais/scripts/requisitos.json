@@ -1,0 +1,13 @@
+{
+ "depende": [
+  "video-direcao-de-arte",
+  "video-transcricao"
+ ],
+ "programas": [
+  "ffmpeg"
+ ],
+ "python": {},
+ "whisper": false,
+ "node": null,
+ "chaves": []
+}
